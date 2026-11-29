@@ -1,7 +1,6 @@
-import org.khorum.oss.plugins.open.publishing.digitalocean.domain.uploadToDigitalOceanSpaces
-import org.khorum.oss.plugins.open.publishing.mavengenerated.domain.mavenGeneratedArtifacts
-import org.khorum.oss.plugins.open.secrets.getPropertyOrEnv
-import kotlin.apply
+import com.vanniktech.maven.publish.JavadocJar
+import com.vanniktech.maven.publish.KotlinJvm
+import com.vanniktech.maven.publish.SourcesJar
 
 plugins {
 	kotlin("jvm") version "2.3.0"
@@ -10,70 +9,66 @@ plugins {
 	id("org.jetbrains.dokka-javadoc") version "2.1.0"
 	id("org.jetbrains.kotlinx.kover") version "0.9.4"
 	id("org.sonarqube") version "7.0.0.6105"
-	id("org.khorum.oss.plugins.open.publishing.maven-generated-artifacts") version "1.0.3"
-	id("org.khorum.oss.plugins.open.publishing.digital-ocean-spaces") version "1.0.3"
-	id("org.khorum.oss.plugins.open.secrets") version "1.0.0"
-	id("org.khorum.oss.plugins.open.pipeline") version "1.0.0"
+	id("com.vanniktech.maven.publish") version "0.37.0"
 }
 
 group = "org.khorum.oss.spektr"
 version = file("VERSION").readText().trim()
 
-// Bridge Dokka v1 task names to v2 for maven-generated-artifacts plugin compatibility
-tasks.named("dokkaJavadoc") {
-	dependsOn("dokkaGeneratePublicationJavadoc")
-	actions.clear()
-}
-tasks.named("dokkaHtml") {
-	dependsOn("dokkaGeneratePublicationHtml")
-	actions.clear()
-}
+mavenPublishing {
+	// Builds the -sources.jar and the Dokka -javadoc.jar that Maven Central requires.
+	configure(
+		KotlinJvm(
+			javadocJar = JavadocJar.Dokka("dokkaGeneratePublicationJavadoc"),
+			sourcesJar = SourcesJar.Sources(),
+		)
+	)
 
-digitalOceanSpacesPublishing {
-	bucket = "open-reliquary"
-	accessKey = project.getPropertyOrEnv("spaces.key", "DO_SPACES_API_KEY")
-	secretKey = project.getPropertyOrEnv("spaces.secret", "DO_SPACES_SECRET")
-	publishedVersion = version.toString()
-	isPlugin = false
-	dryRun = false
-}
+	coordinates("org.khorum.oss.spektr", "spektr-test", version.toString())
 
-tasks.uploadToDigitalOceanSpaces?.apply {
-	val task: Task = tasks.mavenGeneratedArtifacts ?: throw Exception("mavenGeneratedArtifacts task not found")
-	dependsOn(task)
-}
+	// Central Portal upload. Needs the mavenCentralUsername / mavenCentralPassword Gradle
+	// properties (a Portal user token). `publishToMavenCentral` uploads and leaves the
+	// deployment in the Portal for review; `publishAndReleaseToMavenCentral` also releases it.
+	publishToMavenCentral()
 
-mavenGeneratedArtifacts {
-	publicationName = "digitalOceanSpaces"
-	name = "Spektr Test"
-	description = """
-		A testing utilities library for Spektr APIs.
-	"""
-	websiteUrl = "https://github.com/khorum-oss/spektr-test/tree/main/src"
-
-	licenses {
-		license {
-			name = "MIT License"
-			url = "https://opensource.org/license/mit"
-		}
+	// Central requires signatures. Sign only when a key is supplied (CI passes it as
+	// ORG_GRADLE_PROJECT_signingInMemoryKey), so publishToMavenLocal works without one.
+	if (!providers.gradleProperty("signingInMemoryKey").orNull.isNullOrBlank()) {
+		signAllPublications()
 	}
 
-	developers {
-		developer {
-			id = "khorum-oss"
-			name = "Khorum OSS Team"
-			email = "khorum.oss@gmail.com"
-			organization = "Khorum OSS"
-		}
-	}
+	pom {
+		name.set("Spektr Test")
+		description.set("A testing utilities library for Spektr APIs.")
+		url.set("https://github.com/khorum-tech/spektr-test")
 
-	scm {
-		connection.set("https://github.com/khorum-oss/spektr-test.git")
+		licenses {
+			license {
+				name.set("MIT License")
+				url.set("https://opensource.org/license/mit")
+			}
+		}
+
+		developers {
+			developer {
+				id.set("khorum-tech")
+				name.set("Khorum")
+				organization.set("Khorum")
+				organizationUrl.set("https://github.com/khorum-tech")
+			}
+		}
+
+		scm {
+			url.set("https://github.com/khorum-tech/spektr-test")
+			connection.set("scm:git:https://github.com/khorum-tech/spektr-test.git")
+			developerConnection.set("scm:git:ssh://git@github.com/khorum-tech/spektr-test.git")
+		}
 	}
 }
 
 repositories {
 	mavenCentral()
+	// spektr-dsl 1.0.4 still comes from the open-reliquary bucket until it is on Maven Central.
 	maven {
 		url = uri("https://open-reliquary.nyc3.cdn.digitaloceanspaces.com")
 	}

@@ -1,0 +1,154 @@
+name: Publish
+run-name: Publish (${{ inputs.mode }}) by ${{ github.actor }}
+
+# Run it by hand from the Actions tab to test the publishing setup:
+#   dry-run  Builds the jars, sources, javadoc and POM into a throwaway local Maven repo and
+#            attaches them to the run. Signs them when GPG_SIGNING_KEY is set. Needs no
+#            Sonatype account, so it works today.
+#   upload   Uploads a deployment to the Central Portal WITHOUT releasing it. Look at it under
+#            Deployments on central.sonatype.com, then Drop it (or Publish it by hand). Needs
+#            MAVEN_CENTRAL_USERNAME, MAVEN_CENTRAL_PASSWORD and GPG_SIGNING_KEY.
+#
+# release.yml calls this with mode "release" (upload and release). Without the Central secrets
+# a release skips the Maven Central step with a warning instead of failing.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'dry-run: build and sign locally. upload: send to the Central Portal without releasing.'
+        type: choice
+        options:
+          - dry-run
+          - upload
+        default: dry-run
+  workflow_call:
+    inputs:
+      mode:
+        type: string
+        required: true
+    outputs:
+      maven-central:
+        description: 'published, uploaded, skipped or dry-run'
+        value: ${{ jobs.publish.outputs.maven-central }}
+
+jobs:
+  publish:
+    name: Publish (${{ inputs.mode }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      maven-central: ${{ steps.result.outputs.maven-central }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check publishing secrets
+        id: check
+        env:
+          MODE: ${{ inputs.mode }}
+          HAS_CENTRAL: ${{ secrets.MAVEN_CENTRAL_USERNAME != '' && secrets.MAVEN_CENTRAL_PASSWORD != '' }}
+          HAS_SIGNING: ${{ secrets.GPG_SIGNING_KEY != '' }}
+        run: |
+          set -euo pipefail
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Publish ($MODE) of $VERSION"
+            echo "- Maven Central token (MAVEN_CENTRAL_USERNAME / MAVEN_CENTRAL_PASSWORD): $([ "$HAS_CENTRAL" = true ] && echo set || echo missing)"
+            echo "- Signing key (GPG_SIGNING_KEY): $([ "$HAS_SIGNING" = true ] && echo set || echo missing)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          case "$MODE" in
+            dry-run)
+              if [ "$HAS_SIGNING" != true ]; then
+                echo "::notice::GPG_SIGNING_KEY is not set, so the dry run builds unsigned files."
+              fi
+              echo "run=dry-run" >> "$GITHUB_OUTPUT"
+              ;;
+            upload|release)
+              if [ "$HAS_CENTRAL" != true ]; then
+                if [ "$MODE" = release ]; then
+                  echo "::warning::MAVEN_CENTRAL_USERNAME / MAVEN_CENTRAL_PASSWORD are not set, so this release skips Maven Central."
+                  echo "- **Maven Central skipped:** add the Central Portal user token as secrets to publish." >> "$GITHUB_STEP_SUMMARY"
+                  echo "run=skip" >> "$GITHUB_OUTPUT"
+                  exit 0
+                fi
+                echo "::error::MAVEN_CENTRAL_USERNAME / MAVEN_CENTRAL_PASSWORD are not set. Add a Central Portal user token as repo or org secrets, or run the dry-run mode until then."
+                exit 1
+              fi
+              if [ "$HAS_SIGNING" != true ]; then
+                echo "::error::GPG_SIGNING_KEY is not set. Maven Central refuses unsigned artifacts."
+                exit 1
+              fi
+              echo "run=$MODE" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::error::Unknown mode '$MODE' (expected dry-run, upload or release)."
+              exit 1
+              ;;
+          esac
+
+      - name: Setup Java & Gradle
+        if: steps.check.outputs.run != 'skip'
+        uses: violabs/public-cicd/.github/actions/setup-java-gradle@main
+        with:
+          java-version: '21'
+
+      - name: Dry run (publish to a local Maven repo)
+        if: steps.check.outputs.run == 'dry-run'
+        env:
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.GPG_SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.GPG_SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ./gradlew publishToMavenLocal -Dmaven.repo.local="$RUNNER_TEMP/m2" --no-daemon --no-configuration-cache
+          {
+            echo ""
+            echo "Files a release would upload:"
+            echo '```'
+            (cd "$RUNNER_TEMP/m2" && find org -type f | sort)
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Attach dry-run files
+        if: steps.check.outputs.run == 'dry-run'
+        uses: actions/upload-artifact@v4
+        with:
+          name: maven-dry-run-${{ steps.check.outputs.version }}
+          path: ${{ runner.temp }}/m2/org
+          retention-days: 7
+
+      - name: Upload to the Central Portal (no release)
+        if: steps.check.outputs.run == 'upload'
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.GPG_SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.GPG_SIGNING_PASSWORD }}
+        run: |
+          ./gradlew publishToMavenCentral --no-daemon --no-configuration-cache
+          echo "- Uploaded. Open Deployments on central.sonatype.com to check it, then Drop it (or Publish it)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish and release to Maven Central
+        if: steps.check.outputs.run == 'release'
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.GPG_SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.GPG_SIGNING_PASSWORD }}
+        run: |
+          ./gradlew publishAndReleaseToMavenCentral --no-daemon --no-configuration-cache
+          echo "- Released to Maven Central." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Result
+        id: result
+        env:
+          RUN: ${{ steps.check.outputs.run }}
+        run: |
+          case "$RUN" in
+            release) echo "maven-central=published" >> "$GITHUB_OUTPUT" ;;
+            upload)  echo "maven-central=uploaded" >> "$GITHUB_OUTPUT" ;;
+            skip)    echo "maven-central=skipped" >> "$GITHUB_OUTPUT" ;;
+            *)       echo "maven-central=dry-run" >> "$GITHUB_OUTPUT" ;;
+          esac
