@@ -68,7 +68,7 @@ mavenPublishing {
 
 repositories {
 	mavenCentral()
-	// spektr-dsl 1.0.4 still comes from the open-reliquary bucket until it is on Maven Central.
+	// spektr-dsl 1.0.4 still comes from the open-reliquary bucket until spektr-dsl 1.1.0 is on Maven Central.
 	maven {
 		url = uri("https://open-reliquary.nyc3.cdn.digitaloceanspaces.com")
 	}
