@@ -490,6 +490,9 @@ git fetch origin && git tag v$(cat VERSION) origin/main && git push origin v$(ca
 publishes to Maven Central, creates the GitHub release, and bumps `VERSION` on `main` to the next
 patch. Until the Maven Central secrets exist, the Central step is skipped with a warning.
 
+The workflows call the shared reusable workflows in
+[khorum-tech/public-cicd](https://github.com/khorum-tech/public-cicd).
+
 **Test the setup by hand:** Actions → **Publish** → Run workflow.
 
 - `dry-run` builds the jar, sources, javadoc and POM into a throwaway local repo and attaches them
