@@ -68,16 +68,12 @@ mavenPublishing {
 
 repositories {
 	mavenCentral()
-	// spektr-dsl 1.0.4 still comes from the open-reliquary bucket until spektr-dsl 1.1.0 is on Maven Central.
-	maven {
-		url = uri("https://open-reliquary.nyc3.cdn.digitaloceanspaces.com")
-	}
 }
 
 dependencies {
 	implementation("io.github.microutils:kotlin-logging:4.0.0-beta-2")
 	// DSL needed so users can reference EndpointModule in their test code
-	implementation("org.khorum.oss.spektr:spektr-dsl:1.0.4")
+	implementation("org.khorum.oss.spektr:spektr-dsl:1.1.0")
 
 	// Testcontainers
 	api("org.testcontainers:testcontainers:2.0.3")
