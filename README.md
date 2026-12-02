@@ -480,11 +480,10 @@ logging:
 Releases go to Maven Central through the Central Portal, using the
 [vanniktech maven-publish](https://vanniktech.github.io/gradle-maven-publish-plugin/central) plugin.
 
-**Cut a release:** `VERSION` on `main` holds the next version. Push a matching tag:
-
-```bash
-git fetch origin && git tag v$(cat VERSION) origin/main && git push origin v$(cat VERSION)
-```
+**Cut a release:** `VERSION` on `main` holds the next version. Run Actions → **Create Release**
+→ Run workflow. It tags `main` as `v` + `VERSION` (a trailing `-SNAPSHOT` is dropped), creates the
+GitHub release and starts `release.yml` on that tag. Publishing a release from the GitHub Releases
+page, with a tag matching `VERSION` on `main`, starts it too.
 
 `release.yml` checks the tag matches `VERSION` and is on `main`, runs the build, tests and detekt,
 publishes to Maven Central, creates the GitHub release, and bumps `VERSION` on `main` to the next
