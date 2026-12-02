@@ -475,6 +475,36 @@ logging:
 ./gradlew :app:bootRun --args='--spring.profiles.active=test'
 ```
 
+## Publishing
+
+Releases go to Maven Central through the Central Portal, using the
+[vanniktech maven-publish](https://vanniktech.github.io/gradle-maven-publish-plugin/central) plugin.
+
+**Cut a release:** `VERSION` on `main` holds the next version. Run Actions → **Create Release**
+→ Run workflow. It tags `main` as `v` + `VERSION` (a trailing `-SNAPSHOT` is dropped), creates the
+GitHub release and starts `release.yml` on that tag. Publishing a release from the GitHub Releases
+page, with a tag matching `VERSION` on `main`, starts it too.
+
+`release.yml` checks the tag matches `VERSION` and is on `main`, runs the build, tests and detekt,
+publishes to Maven Central, creates the GitHub release, and bumps `VERSION` on `main` to the next
+patch. Until the Maven Central secrets exist, the Central step is skipped with a warning.
+
+The workflows call the shared reusable workflows in
+[khorum-tech/public-cicd](https://github.com/khorum-tech/public-cicd).
+
+**Test the setup by hand:** Actions → **Publish** → Run workflow.
+
+- `dry-run` builds the jar, sources, javadoc and POM into a throwaway local repo and attaches them
+  to the run (signed when `GPG_SIGNING_KEY` is set). Needs no Sonatype account.
+- `upload` sends a deployment to the Central Portal without releasing it. Check it under
+  Deployments on central.sonatype.com, then drop it or publish it.
+
+Secrets (repo or `khorum-tech` org level): `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD`
+(a Central Portal user token), `GPG_SIGNING_KEY` and `GPG_SIGNING_PASSWORD`.
+
+Locally, `./gradlew publishToMavenLocal` works with no credentials. To sign, set the
+`signingInMemoryKey` / `signingInMemoryKeyPassword` Gradle properties.
+
 ## License
 
 MIT
