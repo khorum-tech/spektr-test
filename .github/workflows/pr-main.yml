@@ -32,7 +32,7 @@ jobs:
     with:
       java-version: '21'
       coverage-enabled: true
-      min-coverage-overall: 90
+      min-coverage-overall: 99
 
   coverage-and-sonar:
     name: Coverage Upload & SonarCloud
