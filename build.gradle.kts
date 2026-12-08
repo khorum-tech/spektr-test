@@ -3,13 +3,13 @@ import com.vanniktech.maven.publish.KotlinJvm
 import com.vanniktech.maven.publish.SourcesJar
 
 plugins {
-	kotlin("jvm") version "2.3.0"
-	id("dev.detekt") version "2.0.0-alpha.2"
-	id("org.jetbrains.dokka") version "2.1.0"
-	id("org.jetbrains.dokka-javadoc") version "2.1.0"
-	id("org.jetbrains.kotlinx.kover") version "0.9.4"
-	id("org.sonarqube") version "7.0.0.6105"
-	id("com.vanniktech.maven.publish") version "0.37.0"
+	alias(libs.plugins.kotlin.jvm)
+	alias(libs.plugins.detekt)
+	alias(libs.plugins.dokka)
+	alias(libs.plugins.dokka.javadoc)
+	alias(libs.plugins.kover)
+	alias(libs.plugins.sonarqube)
+	alias(libs.plugins.maven.publish)
 }
 
 group = "org.khorum.oss.spektr"
@@ -71,34 +71,34 @@ repositories {
 }
 
 dependencies {
-	implementation("io.github.microutils:kotlin-logging:4.0.0-beta-2")
+	implementation(libs.kotlin.logging)
 	// DSL needed so users can reference EndpointModule in their test code
-	implementation("org.khorum.oss.spektr:spektr-dsl:1.1.0")
+	implementation(libs.spektr.dsl)
 
 	// Testcontainers
-	api("org.testcontainers:testcontainers:2.0.3")
-	api("org.testcontainers:junit-jupiter:1.21.4")
+	api(libs.testcontainers)
+	api(libs.testcontainers.junit.jupiter)
 
 	// Spring dependencies — compileOnly so consumers provide their own version
-	compileOnly("org.springframework:spring-test:7.0.5")
-	compileOnly("org.springframework:spring-web:7.0.5")
-	compileOnly("org.springframework:spring-webflux:7.0.5")
+	compileOnly(libs.spring.test)
+	compileOnly(libs.spring.web)
+	compileOnly(libs.spring.webflux)
 
 	// JUnit 5
-	api("org.jetbrains.kotlin:kotlin-test-junit5")
-	api("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+	api(libs.kotlin.test.junit5)
+	api(libs.kotlinx.coroutines.test)
 
-	api("io.mockk:mockk:1.13.8")
+	api(libs.mockk)
 
-	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+	testRuntimeOnly(libs.junit.platform.launcher)
 
-	testImplementation("org.springframework:spring-test:7.0.5")
-	testImplementation("org.springframework:spring-web:7.0.5")
-	testImplementation("org.springframework:spring-webflux:7.0.5")
-	testImplementation("io.projectreactor:reactor-test:3.7.6")
-	testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
-	testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
-	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+	testImplementation(libs.spring.test)
+	testImplementation(libs.spring.web)
+	testImplementation(libs.spring.webflux)
+	testImplementation(libs.reactor.test)
+	testImplementation(libs.kotlin.test.junit5)
+	testImplementation(libs.kotlinx.coroutines.test)
+	testRuntimeOnly(libs.junit.platform.launcher)
 }
 
 tasks.test {
