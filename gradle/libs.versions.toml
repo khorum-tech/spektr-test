@@ -21,6 +21,7 @@ testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-jun
 spring-test = { module = "org.springframework:spring-test", version.ref = "spring" }
 spring-web = { module = "org.springframework:spring-web", version.ref = "spring" }
 spring-webflux = { module = "org.springframework:spring-webflux", version.ref = "spring" }
+spring-context = { module = "org.springframework:spring-context", version.ref = "spring" }
 kotlin-test-junit5 = { module = "org.jetbrains.kotlin:kotlin-test-junit5" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 mockk = { module = "io.mockk:mockk", version.ref = "mockk" }

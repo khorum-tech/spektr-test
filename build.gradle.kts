@@ -95,6 +95,7 @@ dependencies {
 	testImplementation(libs.spring.test)
 	testImplementation(libs.spring.web)
 	testImplementation(libs.spring.webflux)
+	testImplementation(libs.spring.context)
 	testImplementation(libs.reactor.test)
 	testImplementation(libs.kotlin.test.junit5)
 	testImplementation(libs.kotlinx.coroutines.test)
