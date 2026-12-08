@@ -8,8 +8,7 @@ maven-publish = "0.37.0"
 spektr-dsl = "1.1.0"
 kotlin-logging = "4.0.0-beta-2"
 testcontainers = "2.0.3"
-testcontainers-junit-jupiter = "1.21.4"
-spring = "7.0.5"
+spring = "7.0.9"
 coroutines = "1.10.2"
 mockk = "1.13.8"
 reactor = "3.7.6"
@@ -18,7 +17,7 @@ reactor = "3.7.6"
 spektr-dsl = { module = "org.khorum.oss.spektr:spektr-dsl", version.ref = "spektr-dsl" }
 kotlin-logging = { module = "io.github.microutils:kotlin-logging", version.ref = "kotlin-logging" }
 testcontainers = { module = "org.testcontainers:testcontainers", version.ref = "testcontainers" }
-testcontainers-junit-jupiter = { module = "org.testcontainers:junit-jupiter", version.ref = "testcontainers-junit-jupiter" }
+testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter", version.ref = "testcontainers" }
 spring-test = { module = "org.springframework:spring-test", version.ref = "spring" }
 spring-web = { module = "org.springframework:spring-web", version.ref = "spring" }
 spring-webflux = { module = "org.springframework:spring-webflux", version.ref = "spring" }
