@@ -9,8 +9,13 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.extension.ExtensionContext
 import org.junit.jupiter.api.extension.ParameterContext
+import org.khorum.oss.spektr.test.fixtures.endpoints.TestEndpoints
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -26,8 +31,21 @@ class ModulesSpektrFixture
 @WithSpektr(image = "spektr:jars", endpointJarsPath = ".", restEnabled = false)
 class JarsDirSpektrFixture
 
+@WithSpektr(image = "spektr:quiet")
+class QuietSpektrFixture
+
+@WithSpektr(image = "spektr:plain", properties = ["plain.url"])
+class SecondPublishingFixture
+
+@WithSpektr(image = "spektr:outer")
+class OuterSpektrFixture {
+    class InnerFixture
+}
+
 class NotAnnotatedFixture
 
+// A test that fails while holding the property lock would block the ones after it; the timeout ends that.
+@Timeout(30)
 @Suppress("UnusedParameter")
 class SpektrExtensionTest {
 
@@ -35,6 +53,9 @@ class SpektrExtensionTest {
     private val savedProperties = listOf("spektr.base-url", "plain.url", "other.url")
 
     companion object {
+        private const val WAIT_MILLIS = 300L
+        private const val WAIT_SECONDS = 10L
+
         // The extension caches containers for the whole JVM, so the constructor mock has to
         // outlive single tests: a cached container must keep answering with the stubbed values.
         @JvmStatic
@@ -65,13 +86,65 @@ class SpektrExtensionTest {
     }
 
     @Test
-    fun `beforeAll starts a container and publishes its url`() {
-        extension.beforeAll(contextFor(PlainSpektrFixture::class.java))
+    fun `beforeAll starts a container and sets no property unless asked`() {
+        extension.beforeAll(contextFor(QuietSpektrFixture::class.java))
 
         verify { anyConstructed<SpektrContainer>().start() }
-        assertEquals("http://localhost:4321", System.getProperty("spektr.base-url"))
+        assertNull(System.getProperty("spektr.base-url"))
+    }
+
+    @Test
+    fun `beforeAll sets the properties it is asked for and afterAll restores them`() {
+        System.setProperty("plain.url", "http://earlier")
+        val context = contextFor(PlainSpektrFixture::class.java)
+
+        extension.beforeAll(context)
+
         assertEquals("http://localhost:4321", System.getProperty("plain.url"))
         assertEquals("http://localhost:4321", System.getProperty("other.url"))
+        assertNull(System.getProperty("spektr.base-url"))
+
+        extension.afterAll(context)
+
+        assertEquals("http://earlier", System.getProperty("plain.url"))
+        assertNull(System.getProperty("other.url"))
+    }
+
+    @Test
+    fun `a second class that sets properties waits until the first is done`() {
+        val first = contextFor(PlainSpektrFixture::class.java)
+        extension.beforeAll(first)
+
+        val started = CountDownLatch(1)
+        val published = CountDownLatch(1)
+        val second = contextFor(SecondPublishingFixture::class.java)
+        val worker = thread {
+            started.countDown()
+            SpektrExtension().beforeAll(second)
+            published.countDown()
+        }
+        started.await()
+
+        assertFalse(published.await(WAIT_MILLIS, TimeUnit.MILLISECONDS), "second class did not wait")
+
+        extension.afterAll(first)
+        assertTrue(published.await(WAIT_SECONDS, TimeUnit.SECONDS), "second class never ran")
+        worker.join()
+        SpektrExtension().afterAll(second)
+        assertNull(System.getProperty("plain.url"))
+    }
+
+    @Test
+    fun `afterAll does nothing when beforeAll set no properties`() {
+        val context = contextFor(QuietSpektrFixture::class.java)
+        extension.beforeAll(context)
+
+        extension.afterAll(context)
+        extension.afterAll(contextFor(NotAnnotatedFixture::class.java))
+
+        val again = contextFor(PlainSpektrFixture::class.java)
+        extension.beforeAll(again)
+        extension.afterAll(again)
     }
 
     @Test
@@ -96,12 +169,12 @@ class SpektrExtensionTest {
 
     @Test
     fun `the same configuration reuses one container`() {
-        extension.beforeAll(contextFor(PlainSpektrFixture::class.java))
-        val first = resolve(PlainSpektrFixture::class.java)
+        extension.beforeAll(contextFor(QuietSpektrFixture::class.java))
+        val first = resolve(QuietSpektrFixture::class.java)
 
-        SpektrExtension().beforeAll(contextFor(PlainSpektrFixture::class.java))
+        SpektrExtension().beforeAll(contextFor(QuietSpektrFixture::class.java))
 
-        assertSame(first, resolve(PlainSpektrFixture::class.java))
+        assertSame(first, resolve(QuietSpektrFixture::class.java))
     }
 
     @Test
@@ -113,6 +186,15 @@ class SpektrExtensionTest {
     }
 
     @Test
+    fun `resolves the outer class container for a nested class`() {
+        extension.beforeAll(contextFor(OuterSpektrFixture::class.java))
+
+        val outer = resolve(OuterSpektrFixture::class.java)
+        assertSame(outer, resolve(OuterSpektrFixture.InnerFixture::class.java))
+        assertTrue(outer is SpektrContainer)
+    }
+
+    @Test
     fun `resolves nothing for a class without the annotation`() {
         assertNull(extension.resolveParameter(parameterContext(0), contextFor(NotAnnotatedFixture::class.java)))
     }
@@ -120,8 +202,16 @@ class SpektrExtensionTest {
     private fun resolve(testClass: Class<*>): Any? =
         extension.resolveParameter(parameterContext(0), contextFor(testClass))
 
-    private fun contextFor(testClass: Class<*>): ExtensionContext = mockk {
-        every { requiredTestClass } returns testClass
+    private fun contextFor(testClass: Class<*>): ExtensionContext {
+        val values = mutableMapOf<Any, Any?>()
+        val store = mockk<ExtensionContext.Store> {
+            every { put(any(), any()) } answers { values[firstArg()] = secondArg() }
+            every { remove(any()) } answers { values.remove(firstArg()) }
+        }
+        return mockk {
+            every { requiredTestClass } returns testClass
+            every { getStore(any()) } returns store
+        }
     }
 
     private fun parameterContext(index: Int): ParameterContext {

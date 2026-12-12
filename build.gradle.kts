@@ -13,7 +13,9 @@ plugins {
 }
 
 group = "org.khorum.oss.spektr"
-version = file("VERSION").readText().trim()
+// -Psnapshot=true publishes VERSION-SNAPSHOT to the Central Portal snapshot repository.
+val isSnapshot = providers.gradleProperty("snapshot").orNull == "true"
+version = file("VERSION").readText().trim() + if (isSnapshot) "-SNAPSHOT" else ""
 
 mavenPublishing {
 	// Builds the -sources.jar and the Dokka -javadoc.jar that Maven Central requires.
@@ -73,7 +75,7 @@ repositories {
 dependencies {
 	implementation(libs.kotlin.logging)
 	// DSL needed so users can reference EndpointModule in their test code
-	implementation(libs.spektr.dsl)
+	api(libs.spektr.dsl)
 
 	// Testcontainers
 	api(libs.testcontainers)
