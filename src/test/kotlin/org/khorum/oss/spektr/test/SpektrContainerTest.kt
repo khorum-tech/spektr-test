@@ -110,7 +110,7 @@ class SpektrContainerTest {
     @Test
     @EnabledOnOs(OS.WINDOWS)
     fun `container file name drops a windows drive and backslashes`() {
-        assertEquals("endpoints.jar", SpektrContainer.containerFileName("C:\\builds\\libs\\endpoints.jar"))
+        assertEquals("endpoints.jar", SpektrContainer.containerFileName("""C:\builds\libs\endpoints.jar"""))
 
         val jar = File(tempDir, "win.jar").apply { writeText("jar") }
         val container = SpektrContainer().withEndpointJarFile(jar.absolutePath)
